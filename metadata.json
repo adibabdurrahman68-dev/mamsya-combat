@@ -1,0 +1,6 @@
+{
+  "name": "Mamsya Combat",
+  "description": "Dark cinematic fantasy 2.5D fighting game featuring arena combat, character selection, room lobbies, and online multiplayer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

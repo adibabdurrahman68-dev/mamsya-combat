@@ -1,0 +1,6 @@
+node_modules
+*.test.mjs
+DEPLOY.md
+.git
+.env
+.env.*

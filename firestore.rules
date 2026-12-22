@@ -1,0 +1,222 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidFighterId(id) {
+      return id in ['rafly', 'hasif', 'hanif', 'ismail', 'marcelo', 'faizan', 'rayyan', 'asif'];
+    }
+
+    function isValidArenaId(id) {
+      return id in ['citadel', 'forge', 'sanctum'];
+    }
+
+    function isValidPlayerProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 24 &&
+        isValidFighterId(data.favoriteFighterId) &&
+        data.wins is int && data.wins >= 0 && data.wins <= 1000000 &&
+        data.losses is int && data.losses >= 0 && data.losses <= 1000000 &&
+        data.rankPoints is int && data.rankPoints >= 0 && data.rankPoints <= 1000000 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMatchRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.opponentName is string && data.opponentName.size() >= 1 && data.opponentName.size() <= 32 &&
+        isValidFighterId(data.myFighterId) &&
+        isValidFighterId(data.opponentFighterId) &&
+        isValidArenaId(data.arenaId) &&
+        data.mode in ['LOCAL_AI', 'ONLINE_ROOM', 'TRAINING'] &&
+        data.outcome in ['WIN', 'LOSS', 'DRAW'] &&
+        data.roundsWon is int && data.roundsWon >= 0 && data.roundsWon <= 5 &&
+        data.roundsLost is int && data.roundsLost >= 0 && data.roundsLost <= 5 &&
+        data.maxCombo is int && data.maxCombo >= 0 && data.maxCombo <= 999 &&
+        data.damageDealt is int && data.damageDealt >= 0 && data.damageDealt <= 99999 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidGameRoom(data) {
+      return data.roomCode is string && data.roomCode.size() == 6 && data.roomCode.matches('^[A-Z0-9]+$') &&
+        data.roomName is string && data.roomName.size() >= 2 && data.roomName.size() <= 32 &&
+        data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+        data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 24 &&
+        isValidFighterId(data.hostFighterId) &&
+        data.hostReady is bool &&
+        (!('guestUid' in data) || (data.guestUid is string && data.guestUid.size() >= 1 && data.guestUid.size() <= 128)) &&
+        (!('guestName' in data) || (data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 24)) &&
+        (!('guestFighterId' in data) || isValidFighterId(data.guestFighterId)) &&
+        data.guestReady is bool &&
+        isValidArenaId(data.arenaId) &&
+        data.status in ['waiting', 'in_progress', 'finished'] &&
+        (!('winnerUid' in data) || (data.winnerUid is string && data.winnerUid.size() >= 1 && data.winnerUid.size() <= 128)) &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 2 &&
+        (data.memberUids[0] is string) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isRoomHost(data) {
+      return isSignedIn() && data.hostUid == request.auth.uid;
+    }
+
+    function isRoomGuest(data) {
+      return isSignedIn() && ('guestUid' in data) && data.guestUid == request.auth.uid;
+    }
+
+    function isRoomMember(data) {
+      return isSignedIn() && (request.auth.uid in data.memberUids);
+    }
+
+    // Player Profiles (owner-isolated)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'favoriteFighterId', 'wins', 'losses', 'rankPoints', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'favoriteFighterId', 'wins', 'losses', 'rankPoints', 'createdAt', 'updatedAt']) &&
+        incoming().wins == 0 &&
+        incoming().losses == 0 &&
+        isValidPlayerProfile(incoming());
+      allow update: if isValidPlayerProfile(incoming()) &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'favoriteFighterId', 'wins', 'losses', 'rankPoints', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Personal Match History Subcollection (owner-isolated via wildcard)
+      match /matches/{matchId} {
+        allow get: if isOwner(userId) && isValidId(matchId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(matchId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'opponentName', 'myFighterId', 'opponentFighterId', 'arenaId', 'mode', 'outcome', 'roundsWon', 'roundsLost', 'maxCombo', 'damageDealt', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'opponentName', 'myFighterId', 'opponentFighterId', 'arenaId', 'mode', 'outcome', 'roundsWon', 'roundsLost', 'maxCombo', 'damageDealt', 'createdAt']) &&
+          isValidMatchRecord(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(matchId);
+      }
+    }
+
+    // Online Multiplayer Rooms (non-PII lobby state)
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId) &&
+        (existing().status == 'waiting' || isRoomMember(existing()));
+      allow list: if isSignedIn() &&
+        (resource.data.status == 'waiting' || request.auth.uid in resource.data.memberUids);
+
+      allow create: if isSignedIn() &&
+        isValidId(roomId) &&
+        incoming().hostUid == request.auth.uid &&
+        incoming().status == 'waiting' &&
+        incoming().hostReady == false &&
+        incoming().guestReady == false &&
+        incoming().memberUids.size() == 1 &&
+        incoming().memberUids[0] == request.auth.uid &&
+        !('guestUid' in incoming()) &&
+        !('winnerUid' in incoming()) &&
+        incoming().keys().hasAll(['roomCode', 'roomName', 'hostUid', 'hostName', 'hostFighterId', 'hostReady', 'guestReady', 'arenaId', 'status', 'memberUids', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['roomCode', 'roomName', 'hostUid', 'hostName', 'hostFighterId', 'hostReady', 'guestReady', 'arenaId', 'status', 'memberUids', 'createdAt', 'updatedAt']) &&
+        isValidGameRoom(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(roomId) &&
+        isValidGameRoom(incoming()) &&
+        existing().status != 'finished' &&
+        incoming().roomCode == existing().roomCode &&
+        incoming().roomName == existing().roomName &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().hostName == existing().hostName &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Action 1: Join waiting room as guest
+          (
+            existing().status == 'waiting' &&
+            !('guestUid' in existing()) &&
+            incoming().guestUid == request.auth.uid &&
+            incoming().guestUid != existing().hostUid &&
+            incoming().memberUids.size() == 2 &&
+            incoming().memberUids.hasAll([existing().hostUid, request.auth.uid]) &&
+            incoming().status == 'waiting' &&
+            incoming().guestReady == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['guestUid', 'guestName', 'guestFighterId', 'guestReady', 'memberUids', 'updatedAt'])
+          ) ||
+          // Action 2: Host updates fighter, ready state, or arena while waiting
+          (
+            existing().status == 'waiting' &&
+            isRoomHost(existing()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['hostFighterId', 'hostReady', 'arenaId', 'updatedAt'])
+          ) ||
+          // Action 3: Guest updates fighter or ready state while waiting
+          (
+            existing().status == 'waiting' &&
+            isRoomGuest(existing()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['guestFighterId', 'guestReady', 'updatedAt'])
+          ) ||
+          // Action 4: Guest leaves waiting room
+          (
+            existing().status == 'waiting' &&
+            isRoomGuest(existing()) &&
+            !('guestUid' in incoming()) &&
+            !('guestName' in incoming()) &&
+            !('guestFighterId' in incoming()) &&
+            incoming().guestReady == false &&
+            incoming().memberUids.size() == 1 &&
+            incoming().memberUids[0] == existing().hostUid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['guestUid', 'guestName', 'guestFighterId', 'guestReady', 'memberUids', 'updatedAt'])
+          ) ||
+          // Action 5: Host starts the match once both players are ready
+          (
+            existing().status == 'waiting' &&
+            isRoomHost(existing()) &&
+            ('guestUid' in existing()) &&
+            existing().hostReady == true &&
+            existing().guestReady == true &&
+            incoming().status == 'in_progress' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          // Action 6: Either room member finishes an active match (terminal state lock)
+          (
+            existing().status == 'in_progress' &&
+            isRoomMember(existing()) &&
+            incoming().status == 'finished' &&
+            ('winnerUid' in incoming()) &&
+            (incoming().winnerUid == existing().hostUid || incoming().winnerUid == existing().guestUid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'winnerUid', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(roomId) &&
+        isRoomHost(existing()) && existing().status == 'waiting';
+    }
+  }
+}

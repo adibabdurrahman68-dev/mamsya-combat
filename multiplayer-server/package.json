@@ -1,0 +1,14 @@
+{
+  "name": "mamsya-combat-multiplayer-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Server-authoritative real-time WebSocket match server for MAMSYA COMBAT: ULTIMATE SHOWDOWN",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test server.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

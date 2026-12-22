@@ -1,0 +1,78 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Public-safe fighter stats and preferences for an authenticated player.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the player." },
+        "displayName": { "type": "string", "description": "In-game fighter alias (1-24 chars)." },
+        "favoriteFighterId": { "type": "string", "enum": ["rafly", "hasif", "hanif", "ismail", "marcelo", "faizan", "rayyan", "asif"] },
+        "wins": { "type": "integer", "description": "Total match victories." },
+        "losses": { "type": "integer", "description": "Total match defeats." },
+        "rankPoints": { "type": "integer", "description": "Competitive arena rating points." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "favoriteFighterId", "wins", "losses", "rankPoints", "createdAt", "updatedAt"]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Completed battle summary stored under the player's match history.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "opponentName": { "type": "string", "description": "Opponent display name or AI label." },
+        "myFighterId": { "type": "string", "enum": ["rafly", "hasif", "hanif", "ismail", "marcelo", "faizan", "rayyan", "asif"] },
+        "opponentFighterId": { "type": "string", "enum": ["rafly", "hasif", "hanif", "ismail", "marcelo", "faizan", "rayyan", "asif"] },
+        "arenaId": { "type": "string", "enum": ["citadel", "forge", "sanctum"] },
+        "mode": { "type": "string", "enum": ["LOCAL_AI", "ONLINE_ROOM", "TRAINING"] },
+        "outcome": { "type": "string", "enum": ["WIN", "LOSS", "DRAW"] },
+        "roundsWon": { "type": "integer" },
+        "roundsLost": { "type": "integer" },
+        "maxCombo": { "type": "integer" },
+        "damageDealt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "opponentName", "myFighterId", "opponentFighterId", "arenaId", "mode", "outcome", "roundsWon", "roundsLost", "maxCombo", "damageDealt", "createdAt"]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Online multiplayer fighting room lobby containing non-PII match state.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "description": "6-character uppercase room join code." },
+        "roomName": { "type": "string", "description": "Display title of the lobby." },
+        "hostUid": { "type": "string", "description": "Firebase Auth UID of the room host." },
+        "hostName": { "type": "string", "description": "Alias of the host player." },
+        "hostFighterId": { "type": "string", "enum": ["rafly", "hasif", "hanif", "ismail", "marcelo", "faizan", "rayyan", "asif"] },
+        "hostReady": { "type": "boolean" },
+        "guestUid": { "type": "string", "description": "Optional Firebase Auth UID of the joined guest." },
+        "guestName": { "type": "string", "description": "Optional alias of the joined guest." },
+        "guestFighterId": { "type": "string", "enum": ["rafly", "hasif", "hanif", "ismail", "marcelo", "faizan", "rayyan", "asif"] },
+        "guestReady": { "type": "boolean" },
+        "arenaId": { "type": "string", "enum": ["citadel", "forge", "sanctum"] },
+        "status": { "type": "string", "enum": ["waiting", "in_progress", "finished"] },
+        "winnerUid": { "type": "string", "description": "Optional UID of the match winner once finished." },
+        "memberUids": { "type": "array", "description": "Bounded list of up to 2 player UIDs in the room." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["roomCode", "roomName", "hostUid", "hostName", "hostFighterId", "hostReady", "guestReady", "arenaId", "status", "memberUids", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "PlayerProfile" },
+      "description": "Authenticated player profile isolated strictly to the owning user."
+    },
+    "/users/{userId}/matches/{matchId}": {
+      "schema": { "$ref": "MatchRecord" },
+      "description": "Personal match history subcollection isolated strictly to the owning user."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "GameRoom" },
+      "description": "Online multiplayer room lobbies supporting open waiting-room browsing and 2-player state sync."
+    }
+  }
+}
